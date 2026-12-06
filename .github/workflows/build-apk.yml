@@ -4,45 +4,65 @@ name: Crear APK de HALT CITY
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar proyecto
+      - name: Descargar archivos
         uses: actions/checkout@v4
 
-      - name: Preparar Java
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Instalar Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
 
-      - name: Instalar herramientas
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Instalar componentes Android
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Descomprimir proyecto
         run: |
-          unzip -q *.zip
-          cd HaltCity-Android
-          echo "PROJECT_DIR=$PWD" >> $GITHUB_ENV
+          ZIP_FILE=$(find . -maxdepth 1 -type f -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No se encontró el ZIP del proyecto"
+            exit 1
+          fi
+          mkdir extracted
+          unzip -q "$ZIP_FILE" -d extracted
+          SETTINGS=$(find extracted -name settings.gradle -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "No se encontró settings.gradle"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Compilar APK
+      - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Construir
-        run: cd "$PROJECT_DIR" && gradle --no-daemon assembleDebug
+      - name: Compilar HALT CITY
+        run: |
+          gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
 
-      - name: Guardar APK
+      - name: Preparar APK
+        run: |
+          cp "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk" HALT-CITY.apk
+
+      - name: Descargar APK
         uses: actions/upload-artifact@v4
         with:
           name: HALT-CITY-APK
-          path: HaltCity-Android/app/build/outputs/apk/debug/app-debug.apk
+          path: HALT-CITY.apk
           
